@@ -121,18 +121,43 @@ function renderPickOptions(){let sel=document.getElementById('pickOrder'),old=se
 function renderPicklist(){let id=Number(document.getElementById('pickOrder').value),o=db.orders.find(o=>o.id===id),el=document.getElementById('pickList');if(!o){el.innerHTML='<div class="empty">Escolha um pedido para ver a lista de separação.</div>';return}let c=db.clients.find(c=>c.id===o.clientId);el.innerHTML=`<div class="card"><h3>${esc(c?.name||'Cliente')}</h3><p class="muted">${esc(o.date)} ${c?.address?'• '+esc(c.address):''}</p>${o.items.map(i=>`<div class="productrow"><div class="productname">${esc(i.name)}</div><b style="text-align:center">${i.qty}</b></div>`).join('')}<p><b>Total: ${money(o.total)}</b></p></div>`}
 function printSelectedOrderPdf(){let id=Number(document.getElementById('pickOrder').value);if(!id)return alert('Escolha um pedido.');printOrderPdf(id)}
 function printOrderPdf(id){
- let o=db.orders.find(x=>x.id===Number(id));
+ const o=db.orders.find(x=>x.id===Number(id));
  if(!o)return alert('Pedido não encontrado.');
- let c=db.clients.find(x=>x.id===o.clientId);
- const units=o.items.reduce((s,i)=>s+i.qty,0);
+ const c=db.clients.find(x=>x.id===o.clientId);
  const dateParts=String(o.date||'').split('-');
- const formattedDate=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:String(o.date||'');
- const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
- const rows=o.items.map(i=>'<tr><td>'+safe(i.name)+'</td><td class="qty">'+i.qty+'</td></tr>').join('');
- const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedido Nusakinho Drinks</title><style>body{font:16px Arial,sans-serif;color:#111;padding:24px}h1{font-size:22px}p{margin:7px 0}.muted{color:#555}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:12px 6px;border-bottom:1px solid #ccc;text-align:left}.qty{text-align:right;font-weight:bold}.total{font-size:18px;font-weight:bold;margin-top:24px}@media print{button{display:none}body{padding:0}}</style></head><body><h1>NUSAKINHO DRINKS — SEPARAÇÃO</h1><p><b>Cliente:</b> '+safe(c?.name||'Cliente')+'</p><p><b>Data:</b> '+safe(formattedDate)+'</p>'+(c?.address?'<p><b>Endereço:</b> '+safe(c.address)+'</p>':'')+'<table><thead><tr><th>Produto</th><th class="qty">Quantidade</th></tr></thead><tbody>'+rows+'</tbody></table><p class="total">Total de unidades: '+units+'</p><p class="total">Valor total: '+money(o.total)+'</p><button onclick="window.print()">Imprimir / Salvar PDF</button><script>window.addEventListener("load",function(){setTimeout(function(){window.print()},500)})<\/script></body></html>';
- const w=window.open('','_blank');
- if(!w){alert('O Safari bloqueou a janela de impressão. Permita pop-ups para este site e tente novamente.');return;}
- w.document.open();w.document.write(html);w.document.close();
+ const date=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:String(o.date||'');
+ const ascii=value=>Array.from(String(value??'').normalize('NFD')).filter(ch=>{const n=ch.codePointAt(0);return !(n>=768&&n<=879)}).map(ch=>{const n=ch.codePointAt(0);return n>=32&&n<=126?ch:({'—':'-','–':'-','•':'-'}[ch]||'?')}).join('');
+ const pdfText=value=>ascii(value).split('\\').join('\\\\').split('(').join('\\(').split(')').join('\\)');
+ const lines=['NUSAKINHO DRINKS - SEPARACAO','Cliente: '+ascii(c?.name||'Cliente'),'Data: '+date];
+ if(c?.address)lines.push('Endereco: '+ascii(c.address));
+ lines.push('','PRODUTO','-----------------------------------------------');
+ o.items.forEach(item=>lines.push(ascii(item.name)+'  -  '+item.qty+' un.'));
+ lines.push('','TOTAL DE UNIDADES: '+o.items.reduce((sum,item)=>sum+Number(item.qty||0),0),'VALOR TOTAL: '+money(o.total));
+ const commands=['BT','/F1 16 Tf','50 790 Td'];
+ lines.forEach((line,index)=>{if(index>0)commands.push('0 -'+(index===1?28:20)+' Td');commands.push('/F1 '+(index===0?16:11)+' Tf','('+pdfText(line)+') Tj');});
+ commands.push('ET');
+ const stream=commands.join('\n');
+ const objects=[
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  '<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'
+ ];
+ let pdf='%PDF-1.4\n';
+ const offsets=[0];
+ objects.forEach((object,index)=>{offsets.push(pdf.length);pdf+=(index+1)+' 0 obj\n'+object+'\nendobj\n';});
+ const xref=pdf.length;
+ pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+ for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
+ pdf+='trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+ const blob=new Blob([pdf],{type:'application/pdf'});
+ const url=URL.createObjectURL(blob);
+ const opened=window.open(url,'_blank');
+ if(!opened){
+  const link=document.createElement('a');link.href=url;link.download='Pedido-Nusakinho-'+ascii(c?.name||'cliente').replace(/[^a-z0-9]/gi,'-')+'.pdf';document.body.appendChild(link);link.click();link.remove();
+ }
+ setTimeout(()=>URL.revokeObjectURL(url),120000);
 }
 function productionText(){let arr=getWeekOrders(),map={};arr.forEach(o=>o.items.forEach(i=>{let k=i.productId+'|'+i.name;map[k]??={name:i.name,category:i.category,qty:0};map[k].qty+=i.qty}));let w=document.getElementById('productionWeek').value||'semana selecionada';return `NUSAKINHO DRINKS — PRODUÇÃO SEMANAL\nSemana: ${w}\nPedidos: ${arr.length}\nTotal de unidades: ${arr.reduce((s,o)=>s+o.items.reduce((a,i)=>a+i.qty,0),0)}\n\n`+Object.values(map).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)).map(x=>`${x.category} — ${x.name}: ${x.qty} un.`).join('\n')+`\n\nValor total dos pedidos: ${money(arr.reduce((s,o)=>s+o.total,0))}`}
 async function shareText(text){if(navigator.share){try{await navigator.share({title:'Nusakinho Drinks',text})}catch(e){}}else{try{await navigator.clipboard.writeText(text);alert('Texto copiado! Cole no WhatsApp.')}catch(e){prompt('Copie o texto abaixo e envie pelo WhatsApp:',text)}}}
