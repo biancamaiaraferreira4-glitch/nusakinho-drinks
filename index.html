@@ -125,7 +125,7 @@ function printOrderPdf(id){
  let c=db.clients.find(x=>x.id===o.clientId),units=o.items.reduce((s,i)=>s+i.qty,0),dateParts=String(o.date||'').split('-'),formattedDate=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:String(o.date||'');
  const clean=v=>String(v??'').replace(/[\\r\\n]+/g,' ').trim();
  const enc=v=>{let out='';for(const ch of clean(v)){let n=ch.codePointAt(0);if(n===0x20ac)n=128;else if(n>255){const m={'—':'-', '–':'-', '“':'"', '”':'"', '’':"'", '•':'*'};n=(m[ch]||'?').charCodeAt(0)}out+=n.toString(16).padStart(2,'0')}return out.toUpperCase()};
- const esc=v=>String(v??'').replace(/\\\\/g,'\\\\\\\\').replace(/\\(/g,'\\\\(').replace(/\\)/g,'\\\\)');
+ const esc=v=>String(v??'').split('\\').join('\\\\').split('(').join('\\(').split(')').join('\\)');
  let lines=['NUSAKINHO DRINKS - SEPARACAO','Cliente: '+clean(c?.name||'Cliente'),'Data: '+formattedDate];if(c?.address)lines.push('Endereco: '+clean(c.address));lines.push('','PRODUTO                                      QUANTIDADE','------------------------------------------------');
  o.items.forEach(i=>lines.push(clean(i.name)+'                                      '+i.qty));
  lines.push('','TOTAL DE DRINKS: '+units+' UNIDADES','VALOR TOTAL: R$','','Cachaca','Palheiro','Tabaco');
