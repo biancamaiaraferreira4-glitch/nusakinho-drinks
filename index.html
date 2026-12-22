@@ -96,7 +96,11 @@ function localDate(){let d=new Date();return `${d.getFullYear()}-${String(d.getM
 function weekOf(date){let d=new Date(date+'T12:00:00');d.setDate(d.getDate()+3-((d.getDay()+6)%7));let w1=new Date(d.getFullYear(),0,4);let wk=1+Math.round(((d-w1)/86400000-3+((w1.getDay()+6)%7))/7);return `${d.getFullYear()}-W${String(wk).padStart(2,'0')}`}
 function orderWeek(o){return weekOf(o.date)}
 function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='pedido')renderOrderProducts();if(id==='producao'){renderProduction();renderPickOptions()}if(id==='pedidos')renderOrders();window.scrollTo(0,0)}
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+window.showTab=showTab;
+document.querySelector('nav')?.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-tab]');
+ if(button)showTab(button.dataset.tab);
+});
 document.getElementById('orderDate').value=localDate();document.getElementById('ordersWeek').value=weekOf(localDate());document.getElementById('productionWeek').value=weekOf(localDate());
 function saveClient(){let name=document.getElementById('clientName').value.trim();if(!name)return alert('Digite o nome da adega.');db.clients.push({id:db.nextClient++,name,phone:document.getElementById('clientPhone').value.trim(),city:document.getElementById('clientCity').value.trim(),address:document.getElementById('clientAddress').value.trim()});['clientName','clientPhone','clientCity','clientAddress'].forEach(id=>document.getElementById(id).value='');persist();alert('Cliente salvo!')}
 function renderClients(){let el=document.getElementById('clientsList');el.innerHTML=db.clients.length?db.clients.map(c=>`<div class="item"><div class="itemtop"><div><strong>${esc(c.name)}</strong><small>${esc([c.city,c.phone,c.address].filter(Boolean).join(' • '))}</small></div><button class="danger smallbtn" onclick="deleteClient(${c.id})">Excluir</button></div></div>`).join(''):'<div class="empty">Nenhum cliente cadastrado ainda.</div>';let sel=document.getElementById('orderClient');let old=sel.value;sel.innerHTML='<option value="">Selecione o cliente</option>'+db.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if(old)sel.value=old}
