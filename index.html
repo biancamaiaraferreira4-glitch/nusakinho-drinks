@@ -26,6 +26,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 .hidden{display:none!important}.smallbtn{padding:7px 9px;font-size:12px}
 @media(min-width:650px){.statgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.totalbar{margin:0;border-radius:12px}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 </head>
 <body>
 <section id="loginGate" style="max-width:520px;margin:8vh auto;padding:16px;">
@@ -113,12 +114,59 @@ window.quantities={};
 function setQty(id,val){window.quantities[id]=Math.max(0,parseInt(val)||0);updateOrderTotal()}
 function updateOrderTotal(){let total=0;db.products.forEach(p=>total+=(window.quantities?.[p.id]||0)*p.price);document.getElementById('orderTotal').textContent=money(total)}
 function saveOrder(){let clientId=Number(document.getElementById('orderClient').value);if(!clientId)return alert('Selecione o cliente.');let items=db.products.filter(p=>(window.quantities[p.id]||0)>0).map(p=>({productId:p.id,name:p.name,category:p.category,qty:window.quantities[p.id],price:p.price}));if(!items.length)return alert('Informe a quantidade de pelo menos um produto.');let date=document.getElementById('orderDate').value||localDate();db.orders.push({id:db.nextOrder++,clientId,date,note:document.getElementById('orderNote').value.trim(),items,total:items.reduce((s,i)=>s+i.qty*i.price,0)});window.quantities={};document.getElementById('orderNote').value='';document.getElementById('productSearch').value='';persist();document.getElementById('orderDate').value=localDate();alert('Pedido salvo com sucesso!');showTab('pedidos')}
-function renderOrders(){let week=document.getElementById('ordersWeek').value;let q=(document.getElementById('ordersSearch').value||'').toLowerCase();let arr=db.orders.filter(o=>(!week||orderWeek(o)===week)&&((db.clients.find(c=>c.id===o.clientId)?.name||'').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));let el=document.getElementById('ordersList');el.innerHTML=arr.length?arr.map(o=>{let c=db.clients.find(c=>c.id===o.clientId);let units=o.items.reduce((s,i)=>s+i.qty,0);return `<div class="item"><div class="itemtop"><div><strong>${esc(c?.name||'Cliente excluído')}</strong><small>${esc(o.date)} • ${units} unidades • ${o.items.length} produtos</small>${o.note?`<small>${esc(o.note)}</small>`:''}</div><div class="right"><b>${money(o.total)}</b><div class="actions"><button class="secondary smallbtn" onclick="openPick(${o.id})">Separação</button><button class="secondary smallbtn" onclick="printOrderPdf(${o.id})">Imprimir PDF</button><button class="danger smallbtn" onclick="deleteOrder(${o.id})">Excluir</button></div></div></div></div>`}).join(''):'<div class="empty">Nenhum pedido encontrado para esse filtro.</div>'}
+function renderOrders(){let week=document.getElementById('ordersWeek').value;let q=(document.getElementById('ordersSearch').value||'').toLowerCase();let arr=db.orders.filter(o=>(!week||orderWeek(o)===week)&&((db.clients.find(c=>c.id===o.clientId)?.name||'').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));let el=document.getElementById('ordersList');el.innerHTML=arr.length?arr.map(o=>{let c=db.clients.find(c=>c.id===o.clientId);let units=o.items.reduce((s,i)=>s+i.qty,0);return `<div class="item"><div class="itemtop"><div><strong>${esc(c?.name||'Cliente excluído')}</strong><small>${esc(o.date)} • ${units} unidades • ${o.items.length} produtos</small>${o.note?`<small>${esc(o.note)}</small>`:''}</div><div class="right"><b>${money(o.total)}</b><div class="actions"><button class="secondary smallbtn" onclick="openPick(${o.id})">Separação</button><button class="secondary smallbtn" onclick="printOrderPdf(${o.id})">Imprimir PDF</button><button class="primary smallbtn" onclick="shareOrderPdf(${o.id})">Compartilhar PDF</button><button class="danger smallbtn" onclick="deleteOrder(${o.id})">Excluir</button></div></div></div></div>`}).join(''):'<div class="empty">Nenhum pedido encontrado para esse filtro.</div>'}
 function deleteOrder(id){if(!confirm('Excluir este pedido?'))return;db.orders=db.orders.filter(o=>o.id!==id);persist()}
 function getWeekOrders(){let w=document.getElementById('productionWeek').value;return db.orders.filter(o=>!w||orderWeek(o)===w)}
 function renderProduction(){let arr=getWeekOrders(), map={};arr.forEach(o=>o.items.forEach(i=>{let k=i.productId+'|'+i.name;map[k]??={name:i.name,category:i.category,qty:0,revenue:0};map[k].qty+=i.qty;map[k].revenue+=i.qty*i.price}));let lines=Object.values(map).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));let units=lines.reduce((s,x)=>s+x.qty,0),rev=arr.reduce((s,o)=>s+o.total,0);document.getElementById('prodOrders').textContent=arr.length;document.getElementById('prodUnits').textContent=units;document.getElementById('prodRevenue').textContent=money(rev);document.getElementById('prodClients').textContent=new Set(arr.map(o=>o.clientId)).size;document.getElementById('productionList').innerHTML=lines.length?`<h3>Quantidade por produto</h3><div class="tablewrap"><table><thead><tr><th>Categoria</th><th>Produto / sabor</th><th>Qtd.</th><th>Valor</th></tr></thead><tbody>${lines.map(x=>`<tr><td>${esc(x.category)}</td><td>${esc(x.name)}</td><td><b>${x.qty}</b></td><td>${money(x.revenue)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Ainda não há pedidos nesta semana.</div>';renderPickOptions()}
 function renderPickOptions(){let sel=document.getElementById('pickOrder'),old=sel.value;sel.innerHTML='<option value="">Selecione um pedido</option>'+getWeekOrders().map(o=>{let c=db.clients.find(c=>c.id===o.clientId);return `<option value="${o.id}">${esc(c?.name||'Cliente')} — ${o.date} — ${money(o.total)}</option>`}).join('');if(old)sel.value=old;renderPicklist()}
 function renderPicklist(){let id=Number(document.getElementById('pickOrder').value),o=db.orders.find(o=>o.id===id),el=document.getElementById('pickList');if(!o){el.innerHTML='<div class="empty">Escolha um pedido para ver a lista de separação.</div>';return}let c=db.clients.find(c=>c.id===o.clientId);el.innerHTML=`<div class="card"><h3>${esc(c?.name||'Cliente')}</h3><p class="muted">${esc(o.date)} ${c?.address?'• '+esc(c.address):''}</p>${o.items.map(i=>`<div class="productrow"><div class="productname">${esc(i.name)}</div><b style="text-align:center">${i.qty}</b></div>`).join('')}<p><b>Total: ${money(o.total)}</b></p></div>`}
+
+async function shareOrderPdf(id){
+ const o=db.orders.find(x=>x.id===Number(id));
+ if(!o)return alert('Pedido não encontrado.');
+ const JsPDF=window.jspdf?.jsPDF;
+ if(!JsPDF)return alert('Não foi possível carregar o gerador de PDF. Confira sua conexão e tente novamente.');
+ const c=db.clients.find(x=>x.id===o.clientId);
+ const doc=new JsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+ const pageW=210, margin=14, usable=pageW-margin*2;
+ let y=18;
+ const dateParts=String(o.date||'').split('-');
+ const date=dateParts.length===3?dateParts[2]+'/'+dateParts[1]+'/'+dateParts[0]:String(o.date||'');
+ const addLine=(txt,x=margin,size=15,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);const lines=doc.splitTextToSize(String(txt),usable-(x-margin));for(const line of lines){if(y>280){doc.addPage();y=18;}doc.text(line,x,y);y+=size*0.42+2;}};
+ doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('NUSAKINHO DRINKS — SEPARAÇÃO',pageW/2,y,{align:'center'});y+=12;
+ addLine('Cliente: '+(c?.name||'Cliente'),margin,15,true);
+ if(c?.address)addLine('Endereço: '+c.address,margin,15,false);
+ addLine('Data: '+date,margin,15,true);y+=8;
+ doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text('Produto',margin,y);doc.text('Quantidade',pageW-margin,y,{align:'right'});y+=4;
+ doc.setDrawColor(150);doc.line(margin,y,pageW-margin,y);y+=8;
+ let units=0;
+ for(const item of o.items){
+  units+=Number(item.qty)||0;
+  doc.setFont('helvetica','normal');doc.setFontSize(15);
+  const nameLines=doc.splitTextToSize(String(item.name),usable-35);
+  if(y+Math.max(nameLines.length*8,8)>280){doc.addPage();y=18;}
+  doc.text(nameLines,margin,y);
+  doc.setFont('helvetica','bold');doc.text(String(item.qty),pageW-margin,y,{align:'right'});
+  y+=Math.max(nameLines.length*8,8);doc.setDrawColor(190);doc.line(margin,y,pageW-margin,y);y+=8;
+ }
+ y+=3;addLine('TOTAL DE DRINKS: '+units+' UNIDADES',margin,15,true);
+ addLine('VALOR TOTAL: R$ __________________',margin,15,true);y+=8;
+ addLine('Cachaça',margin,15,true);addLine('Palheiro',margin,15,true);addLine('Tabaco',margin,15,true);
+ const fileName='Nusakinho-'+String(c?.name||'Pedido').replace(/[^a-z0-9]+/gi,'-')+'-'+(o.date||'')+'.pdf';
+ const blob=doc.output('blob');
+ const file=new File([blob],fileName,{type:'application/pdf'});
+ try{
+  if(navigator.share&&navigator.canShare?.({files:[file]})){
+   await navigator.share({files:[file],title:'Pedido Nusakinho Drinks',text:'Pedido de '+(c?.name||'cliente')});
+  }else{
+   doc.save(fileName);
+   alert('PDF baixado. Abra o arquivo e use Compartilhar para enviar pelo WhatsApp.');
+  }
+ }catch(err){
+  if(err?.name!=='AbortError'){doc.save(fileName);alert('Não foi possível abrir o compartilhamento. O PDF foi baixado para você enviar.');}
+ }
+}
+
 function printSelectedOrderPdf(){let id=Number(document.getElementById('pickOrder').value);if(!id)return alert('Escolha um pedido.');printOrderPdf(id)}
 function printOrderPdf(id){
  const o=db.orders.find(x=>x.id===Number(id));
