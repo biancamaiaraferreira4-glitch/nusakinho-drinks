@@ -147,6 +147,14 @@ function refreshHome(){let arr=db.orders.filter(o=>orderWeek(o)===weekOf(localDa
 function refreshAll(){renderClients();renderProductAdmin();renderOrderProducts();renderOrders();renderProduction();refreshHome()}
 window.nusakinhoApplyRemote = function(remote){
   if(remote && typeof remote==='object'){
+    const localHasData=!!(db&&(db.clients?.length||db.orders?.length||db.products?.length));
+    const remoteHasData=!!(remote.clients?.length||remote.orders?.length||remote.products?.length);
+    if(localHasData&&!remoteHasData){
+      console.warn('Firebase retornou dados vazios; preservando os dados locais para evitar perda.');
+      if(window.nusakinhoCloudSave)window.nusakinhoCloudSave(db).catch(e=>console.error('Falha ao restaurar dados locais no Firebase',e));
+      refreshAll();
+      return;
+    }
     db={clients:Array.isArray(remote.clients)?remote.clients:[],products:Array.isArray(remote.products)?remote.products:[],orders:Array.isArray(remote.orders)?remote.orders:[],nextClient:Number(remote.nextClient)||1,nextProduct:Number(remote.nextProduct)||1,nextOrder:Number(remote.nextOrder)||1};
     localStorage.setItem(key,JSON.stringify(db)); refreshAll();
   }
