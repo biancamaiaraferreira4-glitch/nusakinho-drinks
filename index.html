@@ -132,7 +132,7 @@ function printOrderPdf(id){
  if(c?.address)lines.push('Endereco: '+ascii(c.address));
  lines.push('','PRODUTO','-----------------------------------------------');
  o.items.forEach(item=>lines.push(ascii(item.name)+'  -  '+item.qty+' un.'));
- lines.push('','TOTAL DE UNIDADES: '+o.items.reduce((sum,item)=>sum+Number(item.qty||0),0),'VALOR TOTAL: '+money(o.total));
+ lines.push('','TOTAL DE UNIDADES: '+o.items.reduce((sum,item)=>sum+Number(item.qty||0),0),'VALOR TOTAL: '+money(o.total),'','CACHAÇA: ____________________','PALHEIRO: ____________________','TABACO: ____________________');
  const commands=['BT','/F1 16 Tf','50 790 Td'];
  lines.forEach((line,index)=>{if(index>0)commands.push('0 -'+(index===1?28:20)+' Td');commands.push('/F1 '+(index===0?16:11)+' Tf','('+pdfText(line)+') Tj');});
  commands.push('ET');
