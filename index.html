@@ -126,8 +126,8 @@ function printOrderPdf(id){
  const c=db.clients.find(x=>x.id===o.clientId);
  const dateParts=String(o.date||'').split('-');
  const date=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:String(o.date||'');
- const ascii=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[—–]/g,'-').replace(/•/g,'-').replace(/[^\\x20-\\x7E]/g,'?');
- const pdfText=value=>ascii(value).replace(/\\\\/g,'\\\\\\\\').replace(/\\(/g,'\\\\(').replace(/\\)/g,'\\\\)');
+ const ascii=value=>Array.from(String(value??'').normalize('NFD')).filter(ch=>!(/\\p{M}/u.test(ch))).map(ch=>{const n=ch.codePointAt(0);return n>=32&&n<=126?ch:({'—':'-','–':'-','•':'-'}[ch]||'?')}).join('');
+ const pdfText=value=>ascii(value).split('\\').join('\\\\').split('(').join('\\(').split(')').join('\\)');
  const lines=['NUSAKINHO DRINKS - SEPARACAO','Cliente: '+ascii(c?.name||'Cliente'),'Data: '+date];
  if(c?.address)lines.push('Endereco: '+ascii(c.address));
  lines.push('','PRODUTO','-----------------------------------------------');
