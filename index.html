@@ -124,44 +124,13 @@ function printOrderPdf(id){
  const o=db.orders.find(x=>x.id===Number(id));
  if(!o)return alert('Pedido não encontrado.');
  const c=db.clients.find(x=>x.id===o.clientId);
- const dateParts=String(o.date||'').split('-');
- const date=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:String(o.date||'');
- const ascii=value=>Array.from(String(value??'').normalize('NFD')).filter(ch=>{const n=ch.codePointAt(0);return !(n>=768&&n<=879)}).map(ch=>{const n=ch.codePointAt(0);return n>=32&&n<=126?ch:({'—':'-','–':'-','•':'-'}[ch]||'?')}).join('');
- const pdfText=value=>ascii(value).split('\\').join('\\\\').split('(').join('\\(').split(')').join('\\)');
- const lines=['NUSAKINHO DRINKS - SEPARACAO','Cliente: '+ascii(c?.name||'Cliente'),'Data: '+date];
- if(c?.address)lines.push('Endereco: '+ascii(c.address));
- lines.push('','PRODUTO','-----------------------------------------------');
- o.items.forEach(item=>lines.push(ascii(item.name)+'  -  '+item.qty+' un.'));
- lines.push('','TOTAL DE UNIDADES: '+o.items.reduce((sum,item)=>sum+Number(item.qty||0),0),'VALOR TOTAL: '+money(o.total),'','CACHAÇA: ____________________','PALHEIRO: ____________________','TABACO: ____________________');
- const commands=[];
- let y=790;
- lines.forEach((line,index)=>{
-  if(index===1)y-=28;else if(index>1)y-=20;
-  if(index>=lines.length-3)y-=0;
-  commands.push('BT','/F1 '+(index===0?16:11)+' Tf','1 0 0 1 50 '+y+' Tm','('+pdfText(line)+') Tj','ET');
- });
- const stream=commands.join('\n');
- const objects=[
-  '<< /Type /Catalog /Pages 2 0 R >>',
-  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  '<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'
- ];
- let pdf='%PDF-1.4\n';
- const offsets=[0];
- objects.forEach((object,index)=>{offsets.push(pdf.length);pdf+=(index+1)+' 0 obj\n'+object+'\nendobj\n';});
- const xref=pdf.length;
- pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
- for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
- pdf+='trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
- const blob=new Blob([pdf],{type:'application/pdf'});
- const url=URL.createObjectURL(blob);
- const opened=window.open(url,'_blank');
- if(!opened){
-  const link=document.createElement('a');link.href=url;link.download='Pedido-Nusakinho-'+ascii(c?.name||'cliente').replace(/[^a-z0-9]/gi,'-')+'.pdf';document.body.appendChild(link);link.click();link.remove();
- }
- setTimeout(()=>URL.revokeObjectURL(url),120000);
+ const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const units=o.items.reduce((sum,item)=>sum+Number(item.qty||0),0);
+ const rows=o.items.map(item=>'<tr><td>'+esc(item.name)+'</td><td class="qty">'+Number(item.qty||0)+'</td></tr>').join('');
+ const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedido Nusakinho Drinks</title><style>*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:0;padding:24px 7%;font-size:16px}.print-btn{display:block;width:100%;border:0;border-radius:14px;background:#356eae;color:#fff;font-size:20px;font-weight:700;padding:20px 12px;margin:0 0 42px}h1{text-align:center;font-size:23px;margin:0 0 48px;font-weight:700}.meta{font-size:19px;margin:0 0 16px}.meta strong{font-weight:700}table{width:100%;border-collapse:collapse;margin-top:54px;font-size:18px}th,td{text-align:left;padding:17px 14px;border-bottom:2px solid #bbb}th{font-weight:700}.qty{text-align:center;width:24%}.totals{font-size:21px;font-weight:700;margin-top:46px;line-height:1.8}.extras{font-size:20px;font-weight:700;margin:34px 0 0 6%;line-height:2.5}@media print{body{padding:12mm 10mm}.print-btn{display:none}h1{margin-bottom:38px}table{margin-top:40px;page-break-inside:avoid}.totals,.extras{page-break-inside:avoid}}@page{size:A4;margin:10mm}</style></head><body><button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button><h1>NUSAKINHO DRINKS — SEPARAÇÃO</h1><p class="meta"><strong>Cliente:</strong> '+esc(c?.name||'Cliente')+'</p><p class="meta"><strong>Data:</strong> '+esc(o.date||'')+'</p><table><thead><tr><th>Produto</th><th class="qty">Quantidade</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals">TOTAL DE DRINKS: '+units+' UNIDADES<br>VALOR TOTAL: '+esc(money(o.total))+'</div><div class="extras"><div>Cachaça</div><div>Palheiro</div><div>Tabaco</div></div></body></html>';
+ const w=window.open('','_blank');
+ if(!w){alert('O Safari bloqueou a nova janela. Permita pop-ups para este site e tente novamente.');return;}
+ w.document.open();w.document.write(html);w.document.close();
 }
 function productionText(){let arr=getWeekOrders(),map={};arr.forEach(o=>o.items.forEach(i=>{let k=i.productId+'|'+i.name;map[k]??={name:i.name,category:i.category,qty:0};map[k].qty+=i.qty}));let w=document.getElementById('productionWeek').value||'semana selecionada';return `NUSAKINHO DRINKS — PRODUÇÃO SEMANAL\nSemana: ${w}\nPedidos: ${arr.length}\nTotal de unidades: ${arr.reduce((s,o)=>s+o.items.reduce((a,i)=>a+i.qty,0),0)}\n\n`+Object.values(map).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)).map(x=>`${x.category} — ${x.name}: ${x.qty} un.`).join('\n')+`\n\nValor total dos pedidos: ${money(arr.reduce((s,o)=>s+o.total,0))}`}
 async function shareText(text){if(navigator.share){try{await navigator.share({title:'Nusakinho Drinks',text})}catch(e){}}else{try{await navigator.clipboard.writeText(text);alert('Texto copiado! Cole no WhatsApp.')}catch(e){prompt('Copie o texto abaixo e envie pelo WhatsApp:',text)}}}
