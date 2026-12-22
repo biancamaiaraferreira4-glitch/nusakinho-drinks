@@ -144,15 +144,19 @@ function refreshHome(){let arr=db.orders.filter(o=>orderWeek(o)===weekOf(localDa
 function refreshAll(){renderClients();renderProductAdmin();renderOrderProducts();renderOrders();renderProduction();refreshHome()}
 window.nusakinhoApplyRemote = function(remote){
   if(remote && typeof remote==='object'){
+    const asList=value=>Array.isArray(value)?value:(value&&typeof value==='object'?Object.keys(value).sort((a,b)=>Number(a)-Number(b)).map(k=>value[k]):[]);
+    const remoteClients=asList(remote.clients);
+    const remoteProducts=asList(remote.products);
+    const remoteOrders=asList(remote.orders).map(o=>o&&typeof o==='object'?{...o,items:asList(o.items)}:o);
     const localHasData=!!(db&&(db.clients?.length||db.orders?.length||db.products?.length));
-    const remoteHasData=!!(remote.clients?.length||remote.orders?.length||remote.products?.length);
+    const remoteHasData=!!(remoteClients.length||remoteOrders.length||remoteProducts.length);
     if(localHasData&&!remoteHasData){
       console.warn('Firebase retornou dados vazios; preservando os dados locais para evitar perda.');
       if(window.nusakinhoCloudSave)window.nusakinhoCloudSave(db).catch(e=>console.error('Falha ao restaurar dados locais no Firebase',e));
       refreshAll();
       return;
     }
-    db={clients:Array.isArray(remote.clients)?remote.clients:[],products:Array.isArray(remote.products)?remote.products:[],orders:Array.isArray(remote.orders)?remote.orders:[],nextClient:Number(remote.nextClient)||1,nextProduct:Number(remote.nextProduct)||1,nextOrder:Number(remote.nextOrder)||1};
+    db={clients:remoteClients,products:remoteProducts,orders:remoteOrders,nextClient:Number(remote.nextClient)||1,nextProduct:Number(remote.nextProduct)||1,nextOrder:Number(remote.nextOrder)||1};
     localStorage.setItem(key,JSON.stringify(db)); refreshAll();
   }
 };
